@@ -1,0 +1,90 @@
+name: Deploy cdkdev.nl DNS
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'infra/dns/**'
+      - '.github/workflows/deploy-dns.yml'
+  push:
+    branches:
+      - main
+    paths:
+      - 'infra/dns/**'
+      - '.github/workflows/deploy-dns.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile DNS templates
+        run: |
+          az bicep build --file infra/dns/zone.bicep --stdout > /dev/null
+          az bicep build --file infra/dns/main.bicep --stdout > /dev/null
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: cdkdev-public-dns
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - name: Azure login
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Preview and deploy DNS records
+        env:
+          DNS_PARAMETERS: ${{ secrets.CDKDEV_DNS_PARAMETERS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DNS_PARAMETERS" ]]; then
+            echo "CDKDEV_DNS_PARAMETERS is not configured in the dev environment." >&2
+            exit 1
+          fi
+          parameter_file="$(mktemp)"
+          trap 'rm -f -- "$parameter_file"' EXIT
+          chmod 600 "$parameter_file"
+          printf '%s' "$DNS_PARAMETERS" > "$parameter_file"
+          if ! jq -e '
+            .parameters as $p |
+            (["a", "aaaa", "cname", "mx", "ns", "srv", "txt", "childDelegationSigners"]
+              | all(.[]; ($p[.].value | type) == "array")) and
+            ($p.childDelegationSigners.value == []) and
+            ($p.enableDnssec.value == false)
+          ' "$parameter_file" > /dev/null; then
+            echo "DNS parameters are invalid or enable DNSSEC/child DS unexpectedly." >&2
+            exit 1
+          fi
+          az deployment group what-if \
+            --resource-group rg-core-dev \
+            --mode Incremental \
+            --name cdkdev-dns-preview \
+            --template-file infra/dns/main.bicep \
+            --parameters "@$parameter_file" \
+            --result-format ResourceIdOnly \
+            --no-pretty-print \
+            --query "changes[?changeType!='Ignore'].{resource:resourceId,change:changeType}" \
+            --output json
+          az deployment group create \
+            --resource-group rg-core-dev \
+            --mode Incremental \
+            --name cdkdev-dns \
+            --template-file infra/dns/main.bicep \
+            --parameters "@$parameter_file" \
+            --only-show-errors \
+            --output none
