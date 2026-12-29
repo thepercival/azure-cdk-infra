@@ -5,6 +5,10 @@ The DNS records are defined in `main.bicep`. The existing delegation of
 branding CNAME; that conflict must be resolved separately. Azure manages the
 zone-apex NS and SOA records.
 
+The previous WebReus website, database hostname and mail records are excluded.
+No replacement website address, incoming MX record or SPF policy is configured.
+The Brevo-hosted child zone is not changed by this template.
+
 The Brevo verification TXT value is supplied from Key Vault, not stored in
 Git. Before merging, create the secret `brevo-cdkdev-domain-verification` in
 `kv-cdk-v3-dev` with the complete value shown by Brevo, including the
