@@ -23,9 +23,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Compile DNS templates
+        env:
+          AZURE_SUBSCRIPTION_ID: '00000000-0000-0000-0000-000000000000'
         run: |
           az bicep build --file infra/dns/zone.bicep --stdout > /dev/null
           az bicep build --file infra/dns/main.bicep --stdout > /dev/null
+          az bicep build-params --file infra/dns/main.bicepparam --stdout > /dev/null
 
   deploy:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -48,34 +51,19 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       - name: Preview and deploy DNS records
         env:
-          DNS_PARAMETERS: ${{ secrets.CDKDEV_DNS_PARAMETERS }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "$DNS_PARAMETERS" ]]; then
-            echo "CDKDEV_DNS_PARAMETERS is not configured in the dev environment." >&2
-            exit 1
-          fi
-          parameter_file="$(mktemp)"
-          trap 'rm -f -- "$parameter_file"' EXIT
-          chmod 600 "$parameter_file"
-          printf '%s' "$DNS_PARAMETERS" > "$parameter_file"
-          if ! jq -e '
-            .parameters as $p |
-            (["a", "aaaa", "cname", "mx", "ns", "srv", "txt", "childDelegationSigners"]
-              | all(.[]; ($p[.].value | type) == "array")) and
-            ($p.childDelegationSigners.value == []) and
-            ($p.enableDnssec.value == false)
-          ' "$parameter_file" > /dev/null; then
-            echo "DNS parameters are invalid or enable DNSSEC/child DS unexpectedly." >&2
+          if [[ -z "$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "AZURE_SUBSCRIPTION_ID is not configured in the dev environment." >&2
             exit 1
           fi
           az deployment group what-if \
             --resource-group rg-core-dev \
             --mode Incremental \
             --name cdkdev-dns-preview \
-            --template-file infra/dns/main.bicep \
-            --parameters "@$parameter_file" \
+            --parameters infra/dns/main.bicepparam \
             --result-format ResourceIdOnly \
             --no-pretty-print \
             --query "changes[?changeType!='Ignore'].{resource:resourceId,change:changeType}" \
@@ -84,7 +72,6 @@ jobs:
             --resource-group rg-core-dev \
             --mode Incremental \
             --name cdkdev-dns \
-            --template-file infra/dns/main.bicep \
-            --parameters "@$parameter_file" \
+            --parameters infra/dns/main.bicepparam \
             --only-show-errors \
             --output none

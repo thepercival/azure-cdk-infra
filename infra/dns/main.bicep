@@ -1,50 +1,90 @@
 targetScope = 'resourceGroup'
 
-@description('Complete A record sets for cdkdev.nl.')
-param a array
-@description('Complete AAAA record sets for cdkdev.nl.')
-param aaaa array
-@description('Complete CNAME record sets for cdkdev.nl.')
-param cname array
-@description('Complete MX record sets for cdkdev.nl.')
-param mx array
-@description('Child-zone NS record sets, including the current HomeLogistics delegation.')
-param ns array
-@description('Complete SRV record sets for cdkdev.nl.')
-param srv array
-@description('Complete TXT record sets for cdkdev.nl.')
-param txt array
-@description('Enable DNSSEC only after the registrar transition has been agreed.')
-param enableDnssec bool = false
+@secure()
+@minLength(11)
+@description('Complete Brevo domain verification TXT value, including the brevo-code: prefix.')
+param brevoVerificationRecord string
 
-type delegationSigner = {
-  keyTag: int
-  algorithm: int
-  digest: {
-    algorithmType: int
-    value: string
-  }
-}
-
-@description('Child DS record sets. Supply an empty array while the current child remains unsigned.')
-param childDelegationSigners {
-  name: string
-  ttl: int
-  records: delegationSigner[]
-}[]
+var recordTtl = 3600
+var aliases = [
+  { name: 'autoconfig', target: 'autoconfig.webreus.email.' }
+  { name: 'autodiscover', target: 'autodiscover.webreus.email.' }
+  { name: 'brevo1._domainkey', target: 'b1.cdkdev-nl.dkim.brevo.com.' }
+  { name: 'brevo2._domainkey', target: 'b2.cdkdev-nl.dkim.brevo.com.' }
+  { name: 'imap', target: 'webreus.email.' }
+  { name: 'mail', target: 'webreus.email.' }
+  { name: 'pop3', target: 'webreus.email.' }
+  { name: 'smtp', target: 'webreus.email.' }
+  { name: 'www', target: 'cdkdev.nl.' }
+]
 
 module zone 'br/public:avm/res/network/dns-zone:0.6.2' = {
   name: 'cdkdev-public-dns'
   params: {
     name: 'cdkdev.nl'
     enableTelemetry: false
-    a: a
-    aaaa: aaaa
-    cname: cname
-    mx: mx
-    ns: ns
-    srv: srv
-    txt: txt
+    a: [
+      {
+        name: '@'
+        ttl: recordTtl
+        aRecords: [{ ipv4Address: '89.22.114.231' }]
+      }
+      {
+        name: 'db'
+        ttl: recordTtl
+        aRecords: [{ ipv4Address: '89.22.114.231' }]
+      }
+    ]
+    aaaa: [
+      {
+        name: '@'
+        ttl: recordTtl
+        aaaaRecords: [{ ipv6Address: '2a02:2b80:1:0:5652::a6e' }]
+      }
+    ]
+    cname: [for alias in aliases: {
+      name: alias.name
+      ttl: recordTtl
+      cnameRecord: { cname: alias.target }
+    }]
+    mx: [
+      {
+        name: '@'
+        ttl: recordTtl
+        mxRecords: [
+          { preference: 10, exchange: 'mx-in-3.webreus.nl.' }
+          { preference: 10, exchange: 'mx-in-4.webreus.nl.' }
+        ]
+      }
+    ]
+    ns: [
+      {
+        name: 'home-logistics'
+        ttl: recordTtl
+        nsRecords: [
+          { nsdname: 'ns1.sendinblue.com.' }
+          { nsdname: 'ns2.sendinblue.com.' }
+        ]
+      }
+    ]
+    srv: [
+      {
+        name: '_autodiscover._tcp'
+        ttl: recordTtl
+        srvRecords: [
+          { priority: 100, weight: 0, port: 443, target: 'autodiscover.webreus.email.' }
+        ]
+      }
+    ]
+    txt: [
+      {
+        name: '_dmarc'
+        ttl: recordTtl
+        txtRecords: [
+          { value: ['v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com'] }
+        ]
+      }
+    ]
   }
 }
 
@@ -52,24 +92,19 @@ resource dnsZone 'Microsoft.Network/dnsZones@2018-05-01' existing = {
   name: 'cdkdev.nl'
 }
 
-resource dnssec 'Microsoft.Network/dnsZones/dnssecConfigs@2023-07-01-preview' = if (enableDnssec) {
+resource apexTxt 'Microsoft.Network/dnsZones/TXT@2018-05-01' = {
   parent: dnsZone
-  name: 'default'
-  dependsOn: [
-    zone
-  ]
-}
-
-resource childDs 'Microsoft.Network/dnsZones/DS@2023-07-01-preview' = [for child in childDelegationSigners: {
-  parent: dnsZone
-  name: child.name
+  name: '@'
   properties: {
-    TTL: child.ttl
-    DSRecords: child.records
+    TTL: recordTtl
+    TXTRecords: [
+      { value: ['v=spf1 include:spf.webreus.email -all'] }
+      { value: [brevoVerificationRecord] }
+    ]
   }
   dependsOn: [
     zone
   ]
-}]
+}
 
 output nameServers array = zone.outputs.nameServers
