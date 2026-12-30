@@ -16,6 +16,13 @@ module zone 'br/public:avm/res/network/dns-zone:0.6.2' = {
   params: {
     name: 'cdkdev.nl'
     enableTelemetry: false
+    a: [
+      {
+        name: 'db'
+        ttl: recordTtl
+        aRecords: [{ ipv4Address: '89.22.114.231' }]
+      }
+    ]
     cname: [for alias in aliases: {
       name: alias.name
       ttl: recordTtl

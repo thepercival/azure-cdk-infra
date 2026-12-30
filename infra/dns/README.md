@@ -5,9 +5,10 @@ The DNS records are defined in `main.bicep`. The delegation of
 is managed separately in the HomeLogistics repository. Its apex cannot also
 be a branding CNAME. Azure manages the zone-apex NS and SOA records.
 
-The previous WebReus website, database hostname and mail records are excluded.
-No replacement website address, incoming MX record or SPF policy is configured.
-The child-zone records are not changed by this template.
+The `db.cdkdev.nl` A record points to the existing MongoDB VPS. The previous
+WebReus website and mail records remain excluded; no replacement website
+address, incoming MX record or SPF policy is configured. The child-zone
+records are not changed by this template.
 
 The Brevo verification TXT value is supplied from Key Vault, not stored in
 Git. Before merging, create the secret `brevo-cdkdev-domain-verification` in
