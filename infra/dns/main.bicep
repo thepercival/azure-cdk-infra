@@ -26,8 +26,10 @@ module zone 'br/public:avm/res/network/dns-zone:0.6.2' = {
         name: 'home-logistics'
         ttl: recordTtl
         nsRecords: [
-          { nsdname: 'ns1.sendinblue.com.' }
-          { nsdname: 'ns2.sendinblue.com.' }
+          { nsdname: 'ns1-07.azure-dns.com.' }
+          { nsdname: 'ns2-07.azure-dns.net.' }
+          { nsdname: 'ns3-07.azure-dns.org.' }
+          { nsdname: 'ns4-07.azure-dns.info.' }
         ]
       }
     ]

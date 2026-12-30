@@ -1,13 +1,13 @@
 # cdkdev.nl public DNS
 
-The DNS records are defined in `main.bicep`. The existing delegation of
-`home-logistics.cdkdev.nl` to Brevo remains in place. Its apex cannot also be a
-branding CNAME; that conflict must be resolved separately. Azure manages the
-zone-apex NS and SOA records.
+The DNS records are defined in `main.bicep`. The delegation of
+`home-logistics.cdkdev.nl` points to its Azure DNS nameservers. The child zone
+is managed separately in the HomeLogistics repository. Its apex cannot also
+be a branding CNAME. Azure manages the zone-apex NS and SOA records.
 
 The previous WebReus website, database hostname and mail records are excluded.
 No replacement website address, incoming MX record or SPF policy is configured.
-The Brevo-hosted child zone is not changed by this template.
+The child-zone records are not changed by this template.
 
 The Brevo verification TXT value is supplied from Key Vault, not stored in
 Git. Before merging, create the secret `brevo-cdkdev-domain-verification` in
