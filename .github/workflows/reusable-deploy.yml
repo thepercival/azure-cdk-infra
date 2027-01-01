@@ -23,7 +23,9 @@ on:
       AZURE_ENT_APP_OBJECT_ID:
         required: true
       ENTRA_ADMINPRINCIPAL_ID:
-        required: true        
+        required: true
+      HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID:
+        required: false
 
 jobs:
   deploy:
@@ -44,6 +46,16 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Validate HomeLogistics deployment principal
+        if: inputs.environment == 'dev'
+        env:
+          HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
+        run: |
+          if [[ ! "$HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::Set HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID to the service principal object ID in the dev environment."
+            exit 1
+          fi
 
       # - name: Create resource group if not exists
       #   run: |
@@ -101,11 +113,24 @@ jobs:
       #     done
 
       - name: Deploy infrastructure from ACR modules
+        env:
+          DEPLOYMENT_ENVIRONMENT: ${{ inputs.environment }}
+          ADMINISTRATOR_PRINCIPAL_ID: ${{ secrets.ENTRA_ADMINPRINCIPAL_ID }}
+          PIPELINE_PRINCIPAL_ID: ${{ secrets.AZURE_ENT_APP_OBJECT_ID }}
+          HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
         run: |
           ACR_LOGIN_SERVER="${{ steps.acr.outputs.login-server }}"
           sed -i "s|acrcdkdev.azurecr.io|${ACR_LOGIN_SERVER}|g" bicepconfig.json
+          parameters=(
+            "environment=$DEPLOYMENT_ENVIRONMENT"
+            "administratorPrincipalId=$ADMINISTRATOR_PRINCIPAL_ID"
+            "pipelinePrincipalId=$PIPELINE_PRINCIPAL_ID"
+          )
+          if [[ "$DEPLOYMENT_ENVIRONMENT" == "dev" ]]; then
+            parameters+=("homeLogisticsDnsDeploymentPrincipalId=$HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID")
+          fi
           az deployment group create \
             --resource-group ${{ inputs.resource-group }} \
             --template-file infra/main.bicep \
             --parameters @infra/parameters-main.json \
-            --parameters environment=${{ inputs.environment }} administratorPrincipalId=${{ secrets.ENTRA_ADMINPRINCIPAL_ID }} pipelinePrincipalId=${{ secrets.AZURE_ENT_APP_OBJECT_ID }}
+            --parameters "${parameters[@]}"

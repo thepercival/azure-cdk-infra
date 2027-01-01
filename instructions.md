@@ -35,8 +35,23 @@ For each environment, go to **Settings → Environments → {env} → Environmen
 | `AZURE_TENANT_ID` | Your Azure Tenant ID |
 | `AZURE_SUBSCRIPTION_ID` | Target Azure Subscription ID |
 | `ENTRA_ADMINPRINCIPAL_ID` | Object ID of the Entra user who receives administrator roles on deployed resources |
+| `HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID` | Object ID of the HomeLogistics DNS deployment service principal; set in the `dev` environment only |
 
 > `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` can differ per environment if you use separate subscriptions.
+
+### HomeLogistics Key Vault deployment role
+
+The custom role in `infra/role-definitions/key-vault-template-deployment.bicep` grants only `Microsoft.KeyVault/vaults/deploy/action` and is assignable only within `rg-core-dev`. Bootstrap its definition once using an account with `Microsoft.Authorization/roleDefinitions/write` at subscription scope:
+
+```bash
+az deployment sub create \
+  --name key-vault-template-deployment-role \
+  --location westeurope \
+  --subscription <SUBSCRIPTION_ID> \
+  --template-file infra/role-definitions/key-vault-template-deployment.bicep
+```
+
+The GitHub deployment principal does not need role-definition write permission. The `dev` deployment assigns this role to `HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID` on `kv-cdk-v3-dev`; it is not assigned in `acc` or `prd`. If the pipeline's Role Based Access Control Administrator assignment has a role-ID condition, add the custom role's generated ID to its allow-list.
 
 ---
 

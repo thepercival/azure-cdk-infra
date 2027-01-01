@@ -5,6 +5,9 @@ param administratorPrincipalId string
 @secure()
 param pipelinePrincipalId string
 
+@secure()
+param homeLogisticsDnsDeploymentPrincipalId string = ''
+
 param logAnalyticsWorkspace object
 param applicationInsights object
 param keyVault object
@@ -20,6 +23,21 @@ var roleAssignmentAdminPipeline = union(keyVault.roleAssignmentAdminTemplate, {
   principalId: pipelinePrincipalId
   principalType: 'ServicePrincipal'
 })
+var homeLogisticsDnsRoleAssignment = {
+  principalId: homeLogisticsDnsDeploymentPrincipalId
+  principalType: 'ServicePrincipal'
+  roleName: 'Key Vault Template Deployment'
+  roleDefinitionId: guid(subscription().id, 'home-logistics-key-vault-template-deployment')
+}
+var keyVaultRoleAssignments = concat(
+  [
+    roleAssignmentAdminPrincipal
+    roleAssignmentAdminPipeline
+  ],
+  environment == 'dev' && !empty(homeLogisticsDnsDeploymentPrincipalId) ? [
+    homeLogisticsDnsRoleAssignment
+  ] : []
+)
 
 
 module modLogAnalyticsWorkspace 'acr-modules/log-analytics-workspace.bicep' = {
@@ -46,9 +64,7 @@ module modKeyVault 'acr-modules/key-vault.bicep' = {
     keyVaultName: '${keyVault.name}-${environment}'
     location: location
     logAnalyticsWorkspaceId: modLogAnalyticsWorkspace.outputs.logAnalyticsWorkspaceId
-    roleAssignments: [
-        roleAssignmentAdminPrincipal, roleAssignmentAdminPipeline
-      ]
+    roleAssignments: keyVaultRoleAssignments
   }
 }
 

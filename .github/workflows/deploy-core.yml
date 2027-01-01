@@ -1,9 +1,6 @@
 name: Deploy Core Infrastructure in Azure
 
 on:
-  push:
-    branches-ignore:
-      - main
   pull_request:
     branches:
       - main
@@ -12,7 +9,7 @@ on:
 
 jobs:
   deploy-dev:
-    if: github.event_name == 'push'
+    if: github.event.pull_request.merged == true
     uses: ./.github/workflows/reusable-deploy.yml
     permissions:
       id-token: write
@@ -23,6 +20,7 @@ jobs:
     secrets: inherit
 
   deploy-acc:
+    needs: deploy-dev
     if: github.event.pull_request.merged == true
     uses: ./.github/workflows/reusable-deploy.yml
     permissions:

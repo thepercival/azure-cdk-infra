@@ -117,11 +117,9 @@ graph TD
 
 | Trigger | Condition | Job | Environment |
 |---|---|---|---|
-| `push` | any branch except `main` | `deploy-dev` | dev |
-| `pull_request` closed | `merged == true` into `main` | `deploy-acc` | acc |
-| after `deploy-acc` succeeds | — | `deploy-prd` | prd |
+| `pull_request` closed | `merged == true` into `main` | `deploy-dev`, then `deploy-acc`, then `deploy-prd` | dev → acc → prd |
 
-Each job: creates the resource group if it does not exist → deploys the component Bicep with the matching `.bicepparam`.
+Feature-branch pushes do not deploy. The environment deployments run sequentially only after a pull request is merged into `main`.
 
 ## Infrastructure Overview
 
