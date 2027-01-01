@@ -117,9 +117,9 @@ graph TD
 
 | Trigger | Condition | Job | Environment |
 |---|---|---|---|
-| `pull_request` closed | `merged == true` into `main` | `deploy-dev`, then `deploy-acc`, then `deploy-prd` | dev → acc → prd |
+| `pull_request` closed | `merged == true` into `main` | `deploy-dev` | dev |
 
-Feature-branch pushes do not deploy. The environment deployments run sequentially only after a pull request is merged into `main`.
+Feature-branch pushes do not deploy. A merge into `main` deploys only to `dev`; `acc` and `prd` are not deployed by this workflow.
 
 ## Infrastructure Overview
 

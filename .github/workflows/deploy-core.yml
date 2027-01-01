@@ -18,26 +18,3 @@ jobs:
       environment: dev
       resource-group: rg-core-dev
     secrets: inherit
-
-  deploy-acc:
-    needs: deploy-dev
-    if: github.event.pull_request.merged == true
-    uses: ./.github/workflows/reusable-deploy.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      environment: acc
-      resource-group: rg-core-acc
-    secrets: inherit
-
-  deploy-prd:
-    needs: deploy-acc
-    uses: ./.github/workflows/reusable-deploy.yml
-    permissions:
-      id-token: write
-      contents: read
-    with:
-      environment: prd
-      resource-group: rg-core-prd
-    secrets: inherit
