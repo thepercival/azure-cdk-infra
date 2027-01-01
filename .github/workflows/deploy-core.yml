@@ -1,0 +1,20 @@
+name: Deploy Core Infrastructure in Azure
+
+on:
+  pull_request:
+    branches:
+      - main
+    types:
+      - closed
+
+jobs:
+  deploy-dev:
+    if: github.event.pull_request.merged == true
+    uses: ./.github/workflows/reusable-deploy.yml
+    permissions:
+      id-token: write
+      contents: read
+    with:
+      environment: dev
+      resource-group: rg-core-dev
+    secrets: inherit
