@@ -41,17 +41,22 @@ For each environment, go to **Settings → Environments → {env} → Environmen
 
 ### HomeLogistics Key Vault deployment role
 
-The custom role in `infra/role-definitions/key-vault-template-deployment.bicep` grants only `Microsoft.KeyVault/vaults/deploy/action` and is assignable only within `rg-core-dev`. Bootstrap its definition once using an account with `Microsoft.Authorization/roleDefinitions/write` at subscription scope:
+The custom role in `infra/role-definitions/key-vault-template-deployment.bicep` grants only `Microsoft.KeyVault/vaults/deploy/action` and is assignable only within `rg-core-dev`. The `dev` pipeline deploys its definition before assigning it on the vault.
+
+Before the pipeline's first deployment, bootstrap the pipeline's permission to manage custom role definitions once. Use an account with `Microsoft.Authorization/roleDefinitions/write` and `Microsoft.Authorization/roleAssignments/write` at subscription scope:
 
 ```bash
 az deployment sub create \
-  --name key-vault-template-deployment-role \
+  --name bootstrap-core-role-definition-deployer \
   --location westeurope \
   --subscription <SUBSCRIPTION_ID> \
-  --template-file infra/role-definitions/key-vault-template-deployment.bicep
+  --template-file infra/role-definitions/bootstrap-role-definition-deployer.bicep \
+  --parameters pipelinePrincipalId=<INFRA_SERVICE_PRINCIPAL_OBJECT_ID>
 ```
 
-The GitHub deployment principal does not need role-definition write permission. The `dev` deployment assigns this role to `HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID` on `kv-cdk-v3-dev`; it is not assigned in `acc` or `prd`. If the pipeline's Role Based Access Control Administrator assignment has a role-ID condition, add the custom role's generated ID to its allow-list.
+This bootstrap grants `Microsoft.Authorization/roleDefinitions/write` at subscription scope: the pipeline can create or update other custom roles, not just the Key Vault role. Combined with role-assignment rights, this can enable privilege escalation; protect the workflow and its deployment identity accordingly.
+
+The `dev` deployment assigns the Key Vault role to `HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID` on `kv-cdk-v3-dev`; it is not assigned in `acc` or `prd`. If the pipeline's Role Based Access Control Administrator assignment has a role-ID condition, add the custom role's generated ID to its allow-list.
 
 ---
 

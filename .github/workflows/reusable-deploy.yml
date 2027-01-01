@@ -68,6 +68,16 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+      - name: Deploy Key Vault template deployment role
+        if: inputs.environment == 'dev'
+        env:
+          DEPLOYMENT_LOCATION: ${{ inputs.location }}
+        run: |
+          az deployment sub create \
+            --name key-vault-template-deployment-role \
+            --location "$DEPLOYMENT_LOCATION" \
+            --template-file infra/role-definitions/key-vault-template-deployment.bicep
+
       # - name: Create resource group if not exists
       #   run: |
       #     az group create \
