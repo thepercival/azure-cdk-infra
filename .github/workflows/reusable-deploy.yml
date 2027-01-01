@@ -14,16 +14,17 @@ on:
         type: string
         default: westeurope
     secrets:
+      # These environment secrets are validated after the called job selects its environment.
       AZURE_CLIENT_ID:
-        required: true
+        required: false
       AZURE_TENANT_ID:
-        required: true
+        required: false
       AZURE_SUBSCRIPTION_ID:
-        required: true
+        required: false
       AZURE_ENT_APP_OBJECT_ID:
-        required: true
+        required: false
       ENTRA_ADMINPRINCIPAL_ID:
-        required: true
+        required: false
       HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID:
         required: false
 
@@ -40,22 +41,32 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate deployment secrets
+        env:
+          DEPLOYMENT_ENVIRONMENT: ${{ inputs.environment }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_ENT_APP_OBJECT_ID: ${{ secrets.AZURE_ENT_APP_OBJECT_ID }}
+          ENTRA_ADMINPRINCIPAL_ID: ${{ secrets.ENTRA_ADMINPRINCIPAL_ID }}
+          HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
+        run: |
+          if [[ -z "$AZURE_CLIENT_ID" || -z "$AZURE_TENANT_ID" || -z "$AZURE_SUBSCRIPTION_ID" || -z "$AZURE_ENT_APP_OBJECT_ID" || -z "$ENTRA_ADMINPRINCIPAL_ID" ]]; then
+            echo "::error::Set all required Azure and Entra secrets in the $DEPLOYMENT_ENVIRONMENT GitHub environment."
+            exit 1
+          fi
+
+          if [[ "$DEPLOYMENT_ENVIRONMENT" == "dev" ]] && [[ ! "$HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
+            echo "::error::Set HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID to the service principal object ID in the dev environment."
+            exit 1
+          fi
+
       - name: Azure login
         uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Validate HomeLogistics deployment principal
-        if: inputs.environment == 'dev'
-        env:
-          HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
-        run: |
-          if [[ ! "$HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID" =~ ^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$ ]]; then
-            echo "::error::Set HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID to the service principal object ID in the dev environment."
-            exit 1
-          fi
 
       # - name: Create resource group if not exists
       #   run: |
