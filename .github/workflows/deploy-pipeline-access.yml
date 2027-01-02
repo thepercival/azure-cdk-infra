@@ -3,16 +3,17 @@ name: Manage pipeline access
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, closed]
     paths:
       - 'infra/pipeline-access/**'
       - '.github/workflows/deploy-pipeline-access.yml'
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   validate:
+    if: github.event.action != 'closed' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -23,7 +24,7 @@ jobs:
           bash infra/pipeline-access/test-manage.sh
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event.action == 'closed' && github.event.pull_request.merged == true
     needs: validate
     runs-on: ubuntu-latest
     environment: pipeline-access

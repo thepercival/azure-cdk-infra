@@ -16,10 +16,11 @@ individual secret. The recipient can assign that role to itself, and thereby rea
 resource groups must already exist. The manifest uses **service principal object IDs**, not client IDs or
 application object IDs.
 
-## Migration: do not run yet
+## Migration: do not merge access changes yet
 
 The Fctoernooi principal is currently shared with `azure-cdk-infra` and `fctoernooi-llm` and has existing broad
-Azure permissions. Its federated credentials do not yet include `azure-cdk-fctoernooi`. Before running:
+Azure permissions. Its federated credentials do not yet include `azure-cdk-fctoernooi`. Before merging a pull
+request that changes this directory or the workflow (which triggers deployment), complete these steps:
 
 1. Complete and test the core pipeline migration to `github-infra-dev`, including its required scoped permissions
    and GitHub `dev` environment secrets. The old core workflow currently also needs role assignment permissions.
@@ -31,14 +32,15 @@ Azure permissions. Its federated credentials do not yet include `azure-cdk-fctoe
    manifest and existing assignments.
 
 The three removed HomeLogistics secret assignments will not be restored until this workflow successfully runs.
-Until then, dependent deployment steps may fail. Do not merge the previous subscription-scoped implementation.
+Until then, dependent deployment steps may fail.
 
 ## Management identity bootstrap
 
 The GitHub environment `pipeline-access` uses the existing `github-pipeline-access-dev` application and its
-GitHub OIDC credential. Restrict that environment to `main` and require review. The workflow runs only on manual
-dispatch from `main`; pull requests validate the manifest and tests. Environment approval happens **before** the
-preview; the workflow applies immediately after preview without another approval.
+GitHub OIDC credential. Restrict that environment to `main` and require review. Pull requests validate the manifest
+and tests. When a pull request changing this directory or the workflow is merged into `main`, the workflow validates
+and deploys. Closing without merging does not deploy. Environment approval happens **before** the preview; the
+workflow applies immediately after preview without another approval.
 
 A trusted administrator must give the management identity (`c04325f6-bb70-41a1-a629-d682f5bcf19f`) a
 **Role Based Access Control Administrator** assignment at each specific target scope. Constrain **both** the role
@@ -81,9 +83,9 @@ first review and update the manager's scoped delegation.
 
 ## Running and reviewing
 
-After migration and bootstrap, run **Actions → Manage pipeline access → Run workflow → main**, or
-`gh workflow run deploy-pipeline-access.yml --ref main`. The job logs show a preview of assignment changes; it
-then applies them. The script checks the active subscription and exact scope, principal, role and condition.
+After migration and bootstrap, merge a pull request changing the manifest or workflow into `main`. The job logs
+show a preview of assignment changes; it then applies them. The script checks the active subscription and exact
+scope, principal, role and condition. There is no manual trigger.
 It leaves matching assignments intact, creates missing assignments, and fails on a conflicting existing
 assignment rather than weakening it. A failure during apply can leave earlier assignments in place; correct the
 error and rerun. Role assignments outside the manifest are neither checked nor removed. Check effective inherited
