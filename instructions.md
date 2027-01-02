@@ -31,7 +31,6 @@ For each environment, go to **Settings → Environments → {env} → Environmen
 | Secret | Description |
 |---|---|
 | `AZURE_CLIENT_ID` | Application (client) ID of the CI/CD App Registration for this environment |
-| `AZURE_ENT_APP_OBJECT_ID` | Object ID of the CI/CD Enterprise Application (service principal); used for Azure RBAC assignments |
 | `AZURE_TENANT_ID` | Your Azure Tenant ID |
 | `AZURE_SUBSCRIPTION_ID` | Target Azure Subscription ID |
 | `ENTRA_ADMINPRINCIPAL_ID` | Object ID of the Entra user who receives administrator roles on deployed resources |
@@ -121,8 +120,7 @@ Create one App Registration per environment (or share one across dev/acc) for pa
    - Entity type: **Environment**
    - GitHub environment name: `dev` (repeat for `acc` and `prd`)
 6. Copy the **Application (client) ID** → set it as `AZURE_CLIENT_ID` in the matching GitHub environment secret
-7. On the app registration's **Enterprise application**, copy the **Object ID** → set it as `AZURE_ENT_APP_OBJECT_ID` in the matching GitHub environment secret
-8. In **Microsoft Entra ID → Users**, open the administrator and copy the **Object ID** → set it as `ENTRA_ADMINPRINCIPAL_ID` in the matching GitHub environment secret
+7. In **Microsoft Entra ID → Users**, open the administrator and copy the **Object ID** → set it as `ENTRA_ADMINPRINCIPAL_ID` in the matching GitHub environment secret
 
 ---
 
@@ -151,5 +149,9 @@ restrict both creation and deletion of assignments to the specific roles require
 possible restrict target principals as well. A role-ID-only condition is not a complete privilege-escalation
 boundary: for example, an identity that can assign Key Vault Administrator may grant itself access to vault
 data. Review effective permissions and protect the workflow and its GitHub environment accordingly.
+
+The template no longer assigns Key Vault Administrator to the pipeline itself. Incremental deployments do not
+remove its existing assignment: review and remove that assignment separately after the replacement pipeline has
+been tested. The administrator user assignment remains in the template.
 
 

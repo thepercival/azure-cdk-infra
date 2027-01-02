@@ -2,8 +2,6 @@ param location string = resourceGroup().location
 param environment string
 @secure()
 param administratorPrincipalId string
-@secure()
-param pipelinePrincipalId string
 
 @secure()
 param homeLogisticsDnsDeploymentPrincipalId string = ''
@@ -19,10 +17,6 @@ param apim object
 var roleAssignmentAdminPrincipal = union(keyVault.roleAssignmentAdminTemplate, {
   principalId: administratorPrincipalId
 })
-var roleAssignmentAdminPipeline = union(keyVault.roleAssignmentAdminTemplate, {
-  principalId: pipelinePrincipalId
-  principalType: 'ServicePrincipal'
-})
 var homeLogisticsDnsRoleAssignment = {
   principalId: homeLogisticsDnsDeploymentPrincipalId
   principalType: 'ServicePrincipal'
@@ -32,7 +26,6 @@ var homeLogisticsDnsRoleAssignment = {
 var keyVaultRoleAssignments = concat(
   [
     roleAssignmentAdminPrincipal
-    roleAssignmentAdminPipeline
   ],
   environment == 'dev' && !empty(homeLogisticsDnsDeploymentPrincipalId) ? [
     homeLogisticsDnsRoleAssignment
