@@ -1,15 +1,8 @@
-name: Deploy pipeline access
+name: Manage pipeline access
 
 on:
   pull_request:
-    branches:
-      - main
-    paths:
-      - 'infra/pipeline-access/**'
-      - '.github/workflows/deploy-pipeline-access.yml'
-  push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - 'infra/pipeline-access/**'
       - '.github/workflows/deploy-pipeline-access.yml'
@@ -23,71 +16,35 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Compile pipeline-access templates
+      - name: Validate manifest and script
         run: |
-          az bicep build --file infra/pipeline-access/main.bicep --stdout > /dev/null
-          az bicep build-params --file infra/pipeline-access/main.bicepparam --stdout > /dev/null
+          bash -n infra/pipeline-access/manage.sh
+          bash infra/pipeline-access/manage.sh validate
+          bash infra/pipeline-access/test-manage.sh
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
     runs-on: ubuntu-latest
-    # Dedicated environment: add required reviewers and restrict it to the main branch.
     environment: pipeline-access
-    permissions:
-      contents: read
-      id-token: write
     concurrency:
       group: pipeline-access
       cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v5
-      - name: Validate environment secrets
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-        run: |
-          if [[ -z "$AZURE_CLIENT_ID" || -z "$AZURE_TENANT_ID" || -z "$AZURE_SUBSCRIPTION_ID" ]]; then
-            echo "::error::Set AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID in the pipeline-access GitHub environment."
-            exit 1
-          fi
       - name: Azure login
         uses: azure/login@v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - name: Preview changes
+      - name: Preview and apply assignments
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
         run: |
-          az deployment sub what-if \
-            --location westeurope \
-            --name pipeline-access-preview \
-            --parameters infra/pipeline-access/main.bicepparam \
-            --result-format ResourceIdOnly \
-            --no-pretty-print \
-            --query "changes[?changeType!='Ignore'].{resource:resourceId,change:changeType}" \
-            --output json
-      - name: Deploy pipeline access
-        run: |
-          az deployment sub create \
-            --location westeurope \
-            --name pipeline-access \
-            --parameters infra/pipeline-access/main.bicepparam \
-            --only-show-errors \
-            --output none
-      - name: Summarize identities
-        run: |
-          {
-            echo '### Pipeline identities'
-            echo
-            echo 'Set `AZURE_CLIENT_ID` in the GitHub environment of the listed repository to the client ID below.'
-            echo
-            echo '| Identity | Repository | Environment | Resource group | Client ID |'
-            echo '| --- | --- | --- | --- | --- |'
-            az deployment sub show \
-              --name pipeline-access \
-              --query 'properties.outputs.identities.value' \
-              --output json \
-              | jq -r '.[] | "| \(.name) | \(.githubRepository) | \(.githubEnvironment) | \(.resourceGroup) | \(.clientId) |"'
-          } >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          bash infra/pipeline-access/manage.sh plan
+          bash infra/pipeline-access/manage.sh apply

@@ -1,0 +1,48 @@
+{
+  "assignments": [
+    {
+      "name": "home-logistics-dev",
+      "principalId": "202b8fef-3cae-4cd4-806c-9bd082e1a4de",
+      "resourceGroup": "rg-home-logistics-dev",
+      "role": "Contributor"
+    },
+    {
+      "name": "fctoernooi-dev",
+      "principalId": "0ac78a46-0064-4e0e-ae0c-bd9a7839fee1",
+      "resourceGroup": "rg-fctoernooi-dev",
+      "role": "Contributor"
+    },
+    {
+      "name": "home-logistics-auth-signing-secret",
+      "principalId": "202b8fef-3cae-4cd4-806c-9bd082e1a4de",
+      "resourceGroup": "rg-core-dev",
+      "vault": "kv-cdk-v3-dev",
+      "secret": "home-logistics-dev-auth-signing-secret",
+      "role": "SecretRoleAdministrator"
+    },
+    {
+      "name": "home-logistics-proton-smtp-token",
+      "principalId": "202b8fef-3cae-4cd4-806c-9bd082e1a4de",
+      "resourceGroup": "rg-core-dev",
+      "vault": "kv-cdk-v3-dev",
+      "secret": "home-logistics-dev-proton-smtp-token",
+      "role": "SecretRoleAdministrator"
+    },
+    {
+      "name": "home-logistics-db-password",
+      "principalId": "202b8fef-3cae-4cd4-806c-9bd082e1a4de",
+      "resourceGroup": "rg-core-dev",
+      "vault": "kv-cdk-v3-dev",
+      "secret": "home-logistics-dev-db-password",
+      "role": "SecretRoleAdministrator"
+    },
+    {
+      "name": "fctoernooi-db-password",
+      "principalId": "0ac78a46-0064-4e0e-ae0c-bd9a7839fee1",
+      "resourceGroup": "rg-core-dev",
+      "vault": "kv-cdk-v3-dev",
+      "secret": "fctoernooi-dev-db-password",
+      "role": "SecretRoleAdministrator"
+    }
+  ]
+}
