@@ -9,6 +9,9 @@ param identityResourceGroupName string = 'rg-identity'
 @description('Apps whose GitHub workflows may deploy to Azure. Each environment gets its own identity, scoped to one resource group.')
 param apps array
 
+@description('Principals that may hand out Key Vault Secrets User on specific secrets. Each entry: principalId, keyVaultName, keyVaultResourceGroup, secretNames.')
+param secretRoleAdministrators array = []
+
 // Keep this map in sync with the role allow-list in the management identity's RBAC condition (see README.md).
 var roleDefinitionIds = {
   Contributor: 'b24988ac-6180-42a0-ab88-20f7382dd24c'
@@ -59,6 +62,19 @@ module roleAssignments 'role-assignment.bicep' = [for a in assignments: {
   params: {
     principalId: identities[a.index].outputs.principalId
     roleDefinitionId: roleDefinitionIds[a.role]
+  }
+  dependsOn: [
+    targetResourceGroups
+  ]
+}]
+
+module secretRoleAdministratorAssignments 'secret-role-administrator.bicep' = [for (admin, i) in secretRoleAdministrators: {
+  name: 'secret-role-admin-${i}'
+  scope: resourceGroup(admin.keyVaultResourceGroup)
+  params: {
+    principalId: admin.principalId
+    keyVaultName: admin.keyVaultName
+    secretNames: admin.secretNames
   }
   dependsOn: [
     targetResourceGroups

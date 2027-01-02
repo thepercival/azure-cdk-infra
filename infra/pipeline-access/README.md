@@ -51,11 +51,25 @@ az role assignment create \
   --assignee <MANAGEMENT_CLIENT_ID> \
   --role "Role Based Access Control Administrator" \
   --scope /subscriptions/<SUBSCRIPTION_ID> \
-  --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec}))" \
+  --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec, f58310d9-a9f6-439a-9e8d-f62e7b41a168})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec, f58310d9-a9f6-439a-9e8d-f62e7b41a168}))" \
   --condition-version "2.0"
 ```
 
-When you add a role to `roleDefinitionIds`, add its ID to this condition as well.
+When you add a role to `roleDefinitionIds`, add its ID to this condition as well. The
+`f58310d9-…` entry (Role Based Access Control Administrator) is needed for `secretRoleAdministrators` below.
+
+## Per-secret Key Vault access
+
+`secretRoleAdministrators` in `main.bicepparam` gives a principal the **Role Based Access Control Administrator** role on
+individual Key Vault secrets (`<vault>/secrets/<name>`), not on the vault. The assignment carries an ABAC condition:
+the principal can only create or delete assignments of **Key Vault Secrets User**, and only on those secrets. A
+pipeline can therefore grant an app read access to exactly its own secrets, without being able to read them or to
+hand out other roles.
+
+- The principal is given by object ID. Use the object ID of the identity that runs the app's pipeline.
+- The secrets must exist before deployment; a role assignment cannot target a missing secret. The vault must use
+  RBAC authorization (`kv-cdk-v3-*` does).
+- Adding a secret name to the list is the only step needed to let that pipeline grant access to it.
 
 This workflow can hand out Azure access, so treat it as the most sensitive pipeline in this repository: the
 reviewer rule on the `pipeline-access` environment and the branch restriction on `main` are what keeps it safe.
