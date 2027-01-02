@@ -1,0 +1,62 @@
+# Pipeline access for other repositories
+
+`main.bicepparam` is the single list of apps whose GitHub Actions workflows may deploy to Azure. The
+`deploy-pipeline-access.yml` workflow turns it into:
+
+- one **user-assigned managed identity** per app and environment, in `rg-identity` (`id-<app>-<env>`);
+- one **federated credential** per identity (GitHub OIDC), limited to the subject
+  `repo:<owner>/<repo>:environment:<env>`;
+- **role assignments** for the identity on the resource group(s) listed for that environment.
+  The resource group is created when it does not exist.
+
+Nothing is stored in the app repositories except the client ID. No secrets or Graph permissions are involved.
+
+## Add an app
+
+Add an entry to `apps` in `main.bicepparam` and merge to `main`:
+
+```bicep
+{
+  name: 'my-app'
+  githubRepository: 'thepercival/my-app'
+  environments: [
+    { name: 'dev', resourceGroup: 'rg-my-app-dev', roles: ['Contributor'] }
+    { name: 'prd', resourceGroup: 'rg-my-app-prd', roles: ['Contributor'], githubEnvironment: 'production' }
+  ]
+}
+```
+
+`githubEnvironment` is optional and defaults to the environment name. Allowed `roles` are the keys of
+`roleDefinitionIds` in `main.bicep`.
+
+After the workflow has run, its job summary lists the client ID per identity. In the app repository's
+GitHub environment set `AZURE_CLIENT_ID` (plus `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`) and sign in with
+`azure/login`. The app workflow must use `environment: <env>` and `permissions: id-token: write`.
+
+Removing an entry does **not** delete identities or role assignments (incremental deployment). Remove those
+explicitly with `az identity delete` and `az role assignment delete`.
+
+## One-time bootstrap
+
+Create a dedicated Entra app registration (or reuse an existing deployment identity) for this workflow, and:
+
+1. Add a federated credential for GitHub environment `pipeline-access` in `thepercival/azure-cdk-infra`.
+2. Create the GitHub environment `pipeline-access`, restrict it to the `main` branch, add a required reviewer, and
+   set `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` as environment secrets.
+3. Grant the identity, at subscription scope, `Contributor` (creates resource groups and identities) and
+   `Role Based Access Control Administrator` limited to the roles this template may assign:
+
+```bash
+az role assignment create \
+  --assignee <MANAGEMENT_CLIENT_ID> \
+  --role "Role Based Access Control Administrator" \
+  --scope /subscriptions/<SUBSCRIPTION_ID> \
+  --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec})) AND ((!(ActionMatches{'Microsoft.Authorization/roleAssignments/delete'})) OR (@Resource[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {b24988ac-6180-42a0-ab88-20f7382dd24c, acdd72a7-3385-48ef-bd42-f606fba81ae7, 7f951dda-4ed3-4680-a7ca-43fe172d538d, 8311e382-0749-4cb8-b61a-304f252e45ec}))" \
+  --condition-version "2.0"
+```
+
+When you add a role to `roleDefinitionIds`, add its ID to this condition as well.
+
+This workflow can hand out Azure access, so treat it as the most sensitive pipeline in this repository: the
+reviewer rule on the `pipeline-access` environment and the branch restriction on `main` are what keeps it safe.
+The repository is public; the job summary therefore only shows client IDs, never secrets.
