@@ -36,9 +36,10 @@ Until then, dependent deployment steps may fail. Do not merge the previous subsc
 ## Management identity bootstrap
 
 The GitHub environment `pipeline-access` uses the existing `github-pipeline-access-dev` application and its
-GitHub OIDC credential. Restrict that environment to `main` and require review. The workflow runs only on manual
-dispatch from `main`; pull requests validate the manifest and tests. Environment approval happens **before** the
-preview; the workflow applies immediately after preview without another approval.
+GitHub OIDC credential. Restrict that environment to `main` and require review. The workflow starts only by manual
+dispatch; it validates the manifest and tests before deploying from `main`. Pull requests do not start the workflow.
+Environment approval happens **before** the preview; the workflow applies immediately after preview without
+another approval.
 
 A trusted administrator must give the management identity (`c04325f6-bb70-41a1-a629-d682f5bcf19f`) a
 **Role Based Access Control Administrator** assignment at each specific target scope. Constrain **both** the role

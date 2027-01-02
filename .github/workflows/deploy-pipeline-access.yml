@@ -1,11 +1,6 @@
 name: Manage pipeline access
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'infra/pipeline-access/**'
-      - '.github/workflows/deploy-pipeline-access.yml'
   workflow_dispatch:
 
 permissions:
