@@ -26,6 +26,7 @@ var deployments = flatten(map(apps, app => map(app.environments, env => {
   githubEnvironment: env.?githubEnvironment ?? env.name
   resourceGroup: env.resourceGroup
   roles: env.roles
+  secretRoleAdministrators: env.?secretRoleAdministrators ?? []
 })))
 
 var assignments = flatten(map(range(0, length(deployments)), i => map(deployments[i].roles, role => {
@@ -34,6 +35,13 @@ var assignments = flatten(map(range(0, length(deployments)), i => map(deployment
 })))
 
 var targetResourceGroupNames = union(map(deployments, d => d.resourceGroup), [])
+
+var identitySecretAdministrators = flatten(map(range(0, length(deployments)), i => map(deployments[i].secretRoleAdministrators, admin => {
+  index: i
+  keyVaultName: admin.keyVaultName
+  keyVaultResourceGroup: admin.keyVaultResourceGroup
+  secretNames: admin.secretNames
+})))
 
 resource identityResourceGroup 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: identityResourceGroupName
@@ -79,6 +87,16 @@ module secretRoleAdministratorAssignments 'secret-role-administrator.bicep' = [f
   dependsOn: [
     targetResourceGroups
   ]
+}]
+
+module identitySecretRoleAdministratorAssignments 'secret-role-administrator.bicep' = [for (admin, i) in identitySecretAdministrators: {
+  name: 'identity-secret-role-admin-${i}'
+  scope: resourceGroup(admin.keyVaultResourceGroup)
+  params: {
+    principalId: identities[admin.index].outputs.principalId
+    keyVaultName: admin.keyVaultName
+    secretNames: admin.secretNames
+  }
 }]
 
 output identities array = [for (d, i) in deployments: {

@@ -63,13 +63,18 @@ When you add a role to `roleDefinitionIds`, add its ID to this condition as well
 `secretRoleAdministrators` in `main.bicepparam` gives a principal the **Role Based Access Control Administrator** role on
 individual Key Vault secrets (`<vault>/secrets/<name>`), not on the vault. The assignment carries an ABAC condition:
 the principal can only create or delete assignments of **Key Vault Secrets User**, and only on those secrets. A
-pipeline can therefore grant an app read access to exactly its own secrets, without being able to read them or to
-hand out other roles.
+pipeline can therefore grant an app read access to exactly its own secrets and cannot hand out other roles through
+this assignment. It can also grant itself Key Vault Secrets User and thereby read those secrets.
 
 - The principal is given by object ID. Use the object ID of the identity that runs the app's pipeline.
 - The secrets must exist before deployment; a role assignment cannot target a missing secret. The vault must use
   RBAC authorization (`kv-cdk-v3-*` does).
 - Adding a secret name to the list is the only step needed to let that pipeline grant access to it.
+
+For an identity created by this template, put `secretRoleAdministrators` inside the app's environment entry
+instead. The role assignment uses that identity's principal ID automatically; no object ID needs to be supplied.
+The fctoernooi dev entry demonstrates this for `fctoernooi-dev-db-password`. The existing HomeLogistics entry
+instead targets its separately specified principal; it does not automatically grant the new managed identity access.
 
 This workflow can hand out Azure access, so treat it as the most sensitive pipeline in this repository: the
 reviewer rule on the `pipeline-access` environment and the branch restriction on `main` are what keeps it safe.

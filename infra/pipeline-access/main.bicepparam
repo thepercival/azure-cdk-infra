@@ -27,6 +27,15 @@ param apps = [
         name: 'dev'
         resourceGroup: 'rg-fctoernooi-dev'
         roles: ['Contributor']
+        secretRoleAdministrators: [
+          {
+            keyVaultName: 'kv-cdk-v3-dev'
+            keyVaultResourceGroup: 'rg-core-dev'
+            secretNames: [
+              'fctoernooi-dev-db-password'
+            ]
+          }
+        ]
       }
     ]
   }
