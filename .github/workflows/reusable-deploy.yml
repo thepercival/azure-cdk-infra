@@ -21,8 +21,6 @@ on:
         required: false
       AZURE_SUBSCRIPTION_ID:
         required: false
-      AZURE_ENT_APP_OBJECT_ID:
-        required: false
       ENTRA_ADMINPRINCIPAL_ID:
         required: false
       HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID:
@@ -47,11 +45,10 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          AZURE_ENT_APP_OBJECT_ID: ${{ secrets.AZURE_ENT_APP_OBJECT_ID }}
           ENTRA_ADMINPRINCIPAL_ID: ${{ secrets.ENTRA_ADMINPRINCIPAL_ID }}
           HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
         run: |
-          if [[ -z "$AZURE_CLIENT_ID" || -z "$AZURE_TENANT_ID" || -z "$AZURE_SUBSCRIPTION_ID" || -z "$AZURE_ENT_APP_OBJECT_ID" || -z "$ENTRA_ADMINPRINCIPAL_ID" ]]; then
+          if [[ -z "$AZURE_CLIENT_ID" || -z "$AZURE_TENANT_ID" || -z "$AZURE_SUBSCRIPTION_ID" || -z "$ENTRA_ADMINPRINCIPAL_ID" ]]; then
             echo "::error::Set all required Azure and Entra secrets in the $DEPLOYMENT_ENVIRONMENT GitHub environment."
             exit 1
           fi
@@ -67,16 +64,6 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-
-      - name: Deploy Key Vault template deployment role
-        if: inputs.environment == 'dev'
-        env:
-          DEPLOYMENT_LOCATION: ${{ inputs.location }}
-        run: |
-          az deployment sub create \
-            --name key-vault-template-deployment-role \
-            --location "$DEPLOYMENT_LOCATION" \
-            --template-file infra/role-definitions/key-vault-template-deployment.bicep
 
       # - name: Create resource group if not exists
       #   run: |
@@ -137,7 +124,6 @@ jobs:
         env:
           DEPLOYMENT_ENVIRONMENT: ${{ inputs.environment }}
           ADMINISTRATOR_PRINCIPAL_ID: ${{ secrets.ENTRA_ADMINPRINCIPAL_ID }}
-          PIPELINE_PRINCIPAL_ID: ${{ secrets.AZURE_ENT_APP_OBJECT_ID }}
           HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID: ${{ secrets.HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID }}
         run: |
           ACR_LOGIN_SERVER="${{ steps.acr.outputs.login-server }}"
@@ -145,7 +131,6 @@ jobs:
           parameters=(
             "environment=$DEPLOYMENT_ENVIRONMENT"
             "administratorPrincipalId=$ADMINISTRATOR_PRINCIPAL_ID"
-            "pipelinePrincipalId=$PIPELINE_PRINCIPAL_ID"
           )
           if [[ "$DEPLOYMENT_ENVIRONMENT" == "dev" ]]; then
             parameters+=("homeLogisticsDnsDeploymentPrincipalId=$HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID")
