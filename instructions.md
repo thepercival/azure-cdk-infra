@@ -154,4 +154,33 @@ The template no longer assigns Key Vault Administrator to the pipeline itself. I
 remove its existing assignment: review and remove that assignment separately after the replacement pipeline has
 been tested. The administrator user assignment remains in the template.
 
+#### Core dev migration: scoped role management
+
+The replacement `github-infra-dev` service principal has Contributor on `rg-core-dev` and conditional
+Role Based Access Control Administrator assignments only on the following resources:
+
+| Scope | Roles and allowed target principals |
+|---|---|
+| `kv-cdk-v3-dev` | Key Vault Administrator for the configured administrator user; Key Vault Template Deployment for the HomeLogistics deployment principal |
+| `ais-cdk-dev` | Cognitive Services Contributor for the configured administrator user; Cognitive Services User for that user and the APIM managed identity |
+
+Both conditions constrain the role **and** principal for writes and deletes. The APIM principal is a
+system-assigned identity; recreating APIM changes its object ID and requires an administrator to update the
+Foundry condition. Likewise, changes to the administrator, HomeLogistics principal, or roles in the templates
+require reviewing the corresponding condition. These role assignments were bootstrapped separately in Azure;
+the core deployment template does not create its own permissions.
+
+To review the actual scopes and conditions, use the service principal **object ID**:
+
+```bash
+az role assignment list --assignee-object-id "<CORE_DEV_SERVICE_PRINCIPAL_OBJECT_ID>" --all \
+  --query '[].{role:roleDefinitionName,scope:scope,condition:condition,conditionVersion:conditionVersion}' \
+  --output json
+```
+
+The scoped conditions constrain role-assignment operations, not the broader Contributor role. Contributor can
+modify resources within `rg-core-dev`, so it should not be treated as a guarantee that vault data is inaccessible.
+The replacement identity has not been validated by a deployment until its GitHub OIDC login and the complete
+core workflow have been tested. Do not remove the old identity's permissions before that test.
+
 
