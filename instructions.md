@@ -41,22 +41,69 @@ For each environment, go to **Settings → Environments → {env} → Environmen
 
 ### HomeLogistics Key Vault deployment role
 
-The custom role in `infra/role-definitions/key-vault-template-deployment.bicep` grants only `Microsoft.KeyVault/vaults/deploy/action` and is assignable only within `rg-core-dev`. The `dev` pipeline deploys its definition before assigning it on the vault.
+The custom role in `infra/role-definitions/key-vault-template-deployment.bicep` grants only
+`Microsoft.KeyVault/vaults/deploy/action` and is assignable only within `rg-core-dev`. A trusted administrator
+creates or updates its definition separately; the core pipeline does not manage custom role definitions.
 
-Before the pipeline's first deployment, bootstrap the pipeline's permission to manage custom role definitions once. Use an account with `Microsoft.Authorization/roleDefinitions/write` and `Microsoft.Authorization/roleAssignments/write` at subscription scope:
+Before the pipeline's first deployment, deploy the definition using an administrator with the required
+subscription deployment and `Microsoft.Authorization/roleDefinitions/write` permissions:
 
 ```bash
 az deployment sub create \
-  --name bootstrap-core-role-definition-deployer \
+  --name key-vault-template-deployment-role \
   --location westeurope \
   --subscription <SUBSCRIPTION_ID> \
-  --template-file infra/role-definitions/bootstrap-role-definition-deployer.bicep \
-  --parameters pipelinePrincipalId=<INFRA_SERVICE_PRINCIPAL_OBJECT_ID>
+  --template-file infra/role-definitions/key-vault-template-deployment.bicep
 ```
 
-This bootstrap grants `Microsoft.Authorization/roleDefinitions/write` at subscription scope: the pipeline can create or update other custom roles, not just the Key Vault role. Combined with role-assignment rights, this can enable privilege escalation; protect the workflow and its deployment identity accordingly.
+Repeat this administrator deployment when the role definition changes. Do not grant the pipeline the legacy
+`Core Role Definition Deployer` role just to deploy this definition: that role grants subscription-wide custom
+role definition writes. Removing the pipeline step does not automatically remove an existing assignment of that
+legacy role; review it separately after migrating and testing the pipeline.
 
 The `dev` deployment assigns the Key Vault role to `HOMELOGISTICS_DNS_DEPLOYMENT_PRINCIPAL_ID` on `kv-cdk-v3-dev`; it is not assigned in `acc` or `prd`. If the pipeline's Role Based Access Control Administrator assignment has a role-ID condition, add the custom role's generated ID to its allow-list.
+
+#### Custom role inventory and updates
+
+The following inventory describes the current custom roles in the subscription. Assignable scope says where a
+role *can* be assigned; each actual role assignment has its own scope. The roles have no data actions or
+exclusions. Always inspect the live definition and assignments before changing a role: an update affects **every**
+identity holding it, not just one pipeline.
+
+| Custom role | Actions | Assignable scope | Management |
+|---|---|---|---|
+| Key Vault Template Deployment | `Microsoft.KeyVault/vaults/deploy/action` | `rg-core-dev` | Defined in `infra/role-definitions/key-vault-template-deployment.bicep`; deploy separately with the administrator command above. |
+| HomeLogistics Core Deployment Operator | `Microsoft.Resources/deployments/*`, `Microsoft.Resources/subscriptions/resourceGroups/read` | `rg-core-dev` | Currently an existing Azure role; no definition in this repository. Deployment operations include writes, not just reads. |
+| Core Role Definition Deployer | `Microsoft.Authorization/roleDefinitions/read`, `Microsoft.Authorization/roleDefinitions/write` | Subscription | Legacy role defined in `infra/role-definitions/bootstrap-role-definition-deployer.bicep`. Its write permission covers custom role definitions throughout the subscription; do not grant it to the new pipeline identity. |
+
+Inspect the live actions and actual assignments before editing:
+
+```bash
+az role definition list --custom-role-only true \
+  --query '[].{name:roleName,permissions:permissions,assignableScopes:assignableScopes}' --output json
+az role assignment list --all \
+  --query "[?roleDefinitionName=='<CUSTOM_ROLE_NAME>'].{principalId:principalId,scope:scope}" --output json
+```
+
+For **Key Vault Template Deployment**, edit the Bicep definition, review it and run the administrator deployment
+command above. That command creates or updates the role definition; it does not assign the role.
+
+For a role without a Bicep definition here, the following commands generate an editable JSON definition from
+Azure and apply it after review. Run them as an authorized administrator, not from the pipeline:
+
+```bash
+az role definition list --name "HomeLogistics Core Deployment Operator" \
+  --query '[0].{Name:roleName,Id:name,IsCustom:`true`,Description:description,Actions:permissions[0].actions,NotActions:permissions[0].notActions,DataActions:permissions[0].dataActions,NotDataActions:permissions[0].notDataActions,AssignableScopes:assignableScopes}' \
+  --output json > home-logistics-role.json
+
+# Edit home-logistics-role.json and review the complete definition and its existing assignments.
+az role definition update --role-definition home-logistics-role.json
+```
+
+Keep the existing `Id` and review `AssignableScopes`; changes affect existing assignments immediately after
+propagation. The JSON is a manual snapshot, not an automatically generated source of truth. If the role is later
+managed in Bicep, update that definition instead. Do not run the legacy bootstrap template to update its role:
+it also creates a role assignment.
 
 ---
 
@@ -90,39 +137,19 @@ az role assignment create \
   --scope /subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-core-dev
 ```
 
-> The resource group does not need to exist before running this — the workflow creates it automatically. Assign at subscription scope to cover all three resource groups at once.
+> The target resource group must already exist. Grant each environment access on its own resource group rather
+> than granting Contributor on the entire subscription.
 
 ---
 
 ### 5. Grant the CI/CD Principal Permission to Create Role Assignments
 
-To allow the pipeline to automate role assignments via Bicep, the service principal also needs the **Role Based Access Control Administrator** role. This is separate from `Contributor` — `Contributor` alone cannot create role assignments.
-
-```bash
-az role assignment create \
-  --assignee <AZURE_CLIENT_ID> \
-  --role "Role Based Access Control Administrator" \
-  --scope /subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-core-dev
-```
-
-Repeat for `rg-core-acc` and `rg-core-prd`, or assign at subscription scope to cover all three at once:
-
-```bash
-az role assignment create \
-  --assignee <AZURE_CLIENT_ID> \
-  --role "Role Based Access Control Administrator" \
-  --scope /subscriptions/<SUBSCRIPTION_ID>
-```
-
-> **Recommended:** add a condition to restrict which roles the principal is allowed to assign, preventing privilege escalation. Replace the GUIDs with the role definition IDs your Bicep actually assigns:
->
-> ```bash
-> az role assignment create \
->   --assignee <AZURE_CLIENT_ID> \
->   --role "Role Based Access Control Administrator" \
->   --scope /subscriptions/<SUBSCRIPTION_ID> \
->   --condition "((!(ActionMatches{'Microsoft.Authorization/roleAssignments/write'})) OR (@Request[Microsoft.Authorization/roleAssignments:RoleDefinitionId] ForAnyOfAnyValues:GuidEquals {<ROLE_DEFINITION_ID_1>, <ROLE_DEFINITION_ID_2>}))" \
->   --condition-version "2.0"
-> ```
+To automate role assignments via Bicep, the service principal needs role-assignment permissions in addition to
+`Contributor`. Scope those permissions to the relevant resources or resource group, not the subscription.
+Use an ABAC condition to
+restrict both creation and deletion of assignments to the specific roles required by the templates, and where
+possible restrict target principals as well. A role-ID-only condition is not a complete privilege-escalation
+boundary: for example, an identity that can assign Key Vault Administrator may grant itself access to vault
+data. Review effective permissions and protect the workflow and its GitHub environment accordingly.
 
 
